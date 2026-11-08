@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Script Valley - Stardew 3D AI Manor Pro</title>
+  <title>AI Manor Pro</title>
   <style>
     :root {
       --bg:#070b14; --panel:#121a29; --panel-border:#24334a; --primary:#38bdf8;
@@ -1091,17 +1091,16 @@
         </div>
       `).join('');
     }
-    async function callGeminiAdvanced(key, chosenModel, thinkingBudget, sys, user) {
+        async function callGeminiAdvanced(key, chosenModel, thinkingBudget, sys, user) {
       if (!key) throw new Error("Chưa có đủ API Key!");
       const cleanKey = key.trim();
       
+      // Danh sách kênh dự phòng tự động: nếu dính 405 hoặc quá tải sẽ tự nhảy sang model kế tiếp
       let candidateModels = [
         (chosenModel || "gemini-3.8-flash").trim(),
         "gemini-3.8-flash",
-        "gemini-3.6-flash",
-        "gemini-3.5-flash-lite",
-        "gemini-3.1-flash-lite",
-        "gemini-3.1-pro-preview"
+        "gemini-2.0-flash",
+        "gemini-1.5-flash"
       ];
       candidateModels = [...new Set(candidateModels)];
 
@@ -1114,12 +1113,12 @@
           contents: [{ role: "user", parts: [{ text: `${sys}\n\n[DỮ LIỆU ĐỐI THOẠI]:\n${user}` }] }]
         };
         const budget = parseInt(thinkingBudget) || 0;
-        if (!model.includes("lite") && budget > 0) {
+        if (!model.includes("lite") && !model.includes("1.5") && budget > 0) {
           payload.generationConfig = { thinkingConfig: { thinkingBudget: budget } };
         }
 
         try {
-          const res = await fetch(`[https://generativelanguage.googleapis.com/v1beta/models/$](https://generativelanguage.googleapis.com/v1beta/models/$){model}:generateContent?key=${cleanKey}`, {
+          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${cleanKey}`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload),
@@ -1130,7 +1129,8 @@
           if (!res.ok) {
             const errData = await res.json().catch(() => ({}));
             const errMsg = errData.error?.message || `Mã HTTP ${res.status}`;
-            if (res.status === 503 || res.status === 405 || res.status === 404 || errMsg.includes("high demand") || errMsg.includes("not found")) {
+            // Khi gặp 405, 404 hoặc 503, tự động chuyển ngay sang model dự phòng tiếp theo
+            if (res.status === 405 || res.status === 404 || res.status === 503 || errMsg.includes("not found")) {
               lastError = new Error(errMsg);
               continue;
             }
@@ -1150,8 +1150,7 @@
         }
       }
       throw lastError || new Error("Không thể kết nối đến máy chủ AI.");
-    }
-
+        }
     function detectTargetAgents(text) {
       const lower = (text || "").toLowerCase();
       const targets = [];
